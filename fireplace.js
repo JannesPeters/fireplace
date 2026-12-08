@@ -602,8 +602,6 @@
   // Wall-clock based: the fire keeps dying while the tab is hidden or the video plays.
   const TIMER_KEY = "github-fireplace.timer.v1";
   const RELIGHT_MS = 2000;
-  // ?timerSpeed=60 turns minutes into seconds for previewing.
-  const timerSpeed = Math.max(1, +new URLSearchParams(location.search).get("timerSpeed") || 1);
   const timerMinutes = document.getElementById("timer-minutes");
   const timerToggle = document.getElementById("timer-toggle");
   const timerLeft = document.getElementById("timer-left");
@@ -634,7 +632,7 @@
       if (state === "out") timerLeft.textContent = "Burned out";
     }
     if (state === "running") {
-      const left = Math.max(0, burn.endsAt - Date.now()) * timerSpeed;
+      const left = Math.max(0, burn.endsAt - Date.now());
       const text = clock(left);
       if (timerLeft.textContent !== text) timerLeft.textContent = text;
       timerBar.style.transform = `scaleX(${fireScale})`;
@@ -662,7 +660,7 @@
     const minutes = Math.min(240, Math.max(1, Math.round(+timerMinutes.value) || 30));
     timerMinutes.value = minutes;
     try { localStorage.setItem(TIMER_KEY, JSON.stringify({ minutes })); } catch { /* storage unavailable */ }
-    const duration = (minutes * 60000) / timerSpeed;
+    const duration = minutes * 60000;
     relight = null;
     burn = { endsAt: Date.now() + duration, duration, from: fireScale };
     renderTimer("running");
