@@ -30,6 +30,7 @@
     { key: "cellSize", label: "Cell size", min: 0.5, max: 2.5, step: 0.05, def: 1, unit: "×", geometry: true },
     { key: "gap", label: "Cell gap", min: 0, max: 0.8, step: 0.01, def: 0.36, pct: true, geometry: true },
     { key: "radius", label: "Corner radius", min: 0, max: 0.5, step: 0.01, def: 0.18, pct: true, geometry: true },
+    { key: "edgeMargin", label: "Edge margin", min: 0, max: 4, step: 0.05, def: 1, pct: true, geometry: true },
     { key: "quantize", label: "Quantize to GitHub levels", type: "bool", min: 0, max: 1, def: 0 },
   ];
   const STORAGE_KEY = "github-fireplace.settings.v3";
@@ -70,9 +71,11 @@
     cell = Math.max(6, Math.round(Math.max(16, Math.min(44, Math.min(vw, vh) / 26)) * cfg.cellSize)) * dpr;
     const gap = Math.round(cell * cfg.gap);
     pitch = cell + gap;
-    const margin = Math.max(pitch, 24 * dpr);
-    cols = Math.max(6, Math.floor((canvas.width - 2 * margin + gap) / pitch));
-    rows = Math.max(6, Math.floor((canvas.height - 2 * margin + gap) / pitch));
+    const margin = Math.max(pitch, 24 * dpr) * cfg.edgeMargin;
+    // At zero margin, crop the outer cells instead of leaving a leftover gutter.
+    const fit = cfg.edgeMargin === 0 ? Math.ceil : Math.floor;
+    cols = Math.max(6, fit((canvas.width - 2 * margin + gap) / pitch));
+    rows = Math.max(6, fit((canvas.height - 2 * margin + gap) / pitch));
     ox = Math.round((canvas.width - (cols * pitch - gap)) / 2);
     oy = Math.round((canvas.height - (rows * pitch - gap)) / 2);
 
@@ -118,16 +121,18 @@
   function placeControls(radius) {
     const gap = pitch - cell;
     const cssPitch = pitch / dpr;
+    const endCol = Math.min(cols, Math.floor((canvas.width - ox + gap) / pitch));
+    const endRow = Math.min(rows, Math.floor((canvas.height - oy + gap) / pitch));
     let n = 1;
-    while (n * cssPitch - gap / dpr < CONTROL_MIN && n < 6) n++;
+    while (n * cssPitch - gap / dpr < CONTROL_MIN && n < 6 && 2 * (n + 1) <= endCol && n < endRow) n++;
     const block = n * cssPitch - gap / dpr;
     const size = Math.min(block, CONTROL_MAX);
-    // Tiles hug the grid's bottom-right edge with one normal gap between them.
+    // Use fully visible cells so zero-margin cropping never clips the controls.
     const g = gap / dpr;
-    const gridRight = (ox + cols * pitch - gap) / dpr;
-    const gridBottom = (oy + rows * pitch - gap) / dpr;
+    const gridRight = (ox + endCol * pitch - gap) / dpr;
+    const gridBottom = (oy + endRow * pitch - gap) / dpr;
     covered = new Uint8Array(cols * rows);
-    for (let y = rows - n; y < rows; y++) for (let x = cols - 2 * n; x < cols; x++) covered[y * cols + x] = 1;
+    for (let y = endRow - n; y < endRow; y++) for (let x = endCol - 2 * n; x < endCol; x++) covered[y * cols + x] = 1;
     [["fullscreen", 0], ["settings-toggle", 1]].forEach(([id, k]) => {
       const el = document.getElementById(id);
       Object.assign(el.style, {

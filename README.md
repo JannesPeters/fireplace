@@ -24,7 +24,7 @@ The two tiles in the bottom-right corner of the grid are the controls. They fade
 | `S` or the gear tile | Open or close the flame settings |
 | `Esc` or a click outside | Close the settings |
 
-The settings panel can be dragged by its header. Its sliders control the flame (heat, height, width, cooling roughness, wind, turbulence, flicker, sparks), the motion (animation speed and heat smoothing), the glow, and the grid (cell size, gap, corner radius). There's also an optional "Quantize to GitHub levels" mode. Changes apply immediately and are kept in `localStorage`.
+The settings panel can be dragged by its header. Its sliders control the flame (heat, height, width, cooling roughness, wind, turbulence, flicker, sparks), the motion (animation speed and heat smoothing), the glow, and the grid (cell size, gap, corner radius, edge margin). **Edge margin** defaults to 100% (the original spacing), increases up to 400%, and at 0% fills the screen with the outer cells cropped at the edges. At large cell sizes or on small screens, the minimum grid size limits the available margin. There's also an optional "Quantize to GitHub levels" mode. Changes apply immediately and are kept in `localStorage`.
 
 **Saved sets:** type a name and press **Save** to store the current settings as a preset. Pick a saved preset from the menu to apply it, or use the trash button to delete it. **Reset to defaults** restores the original look.
 
