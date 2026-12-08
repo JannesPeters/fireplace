@@ -34,7 +34,10 @@ html, body {
   aspect-ratio: 16 / 9;
   container-type: inline-size;
 }
-#fireside-video {
+/* Two stacked copies crossfade at the loop seam. */
+.fireside-video {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -42,6 +45,7 @@ html, body {
 /* Covers the right 40% of the video; keep in sync with OVERLAY_START in fireplace.js. */
 .fireside-overlay {
   position: absolute;
+  z-index: 2;
   top: 0;
   left: 60%;
   width: 40%;
@@ -49,6 +53,7 @@ html, body {
 }
 #fireside-title {
   position: absolute;
+  z-index: 3;
   left: 37%;
   top: 34%;
   transform: translate(-50%, -50%);
