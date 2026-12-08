@@ -170,16 +170,22 @@
   /* Doom-fire style heat simulation --------------------------------------- */
   let simTime = 0;
   let acc = 0;
+  // Burn-out timer multiplier (1 = full fire, 0 = out). Scales height and width at
+  // runtime only, so saved settings and presets are never touched.
+  let fireScale = 1;
 
   function sourceHeat(x, t) {
+    if (fireScale <= 0) return 0;
     const center = cols / 2 - 0.5 + Math.sin(t * 0.37) * 0.6;
-    const halfW = Math.max(1.5, Math.min(cols * cfg.width, rows * cfg.width * 1.64));
+    const halfW = Math.max(1.5, Math.min(cols * cfg.width, rows * cfg.width * 1.64)) * fireScale;
     const d = Math.abs(x - center) / halfW;
     if (d >= 1) return 0;
     // Travelling gusts along the base give the flame separate, shifting tongues.
     const ft = t * cfg.flicker;
     const gust = 0.5 + 0.5 * Math.sin(ft * 2.1 + x * 0.8) * Math.sin(ft * 0.9 - x * 0.37 + 1.3);
-    return Math.pow(1 - d * d, 0.8) * (cfg.intensity + cfg.gusts * gust);
+    // The last embers lose heat too, so the fire actually goes out at 0.
+    const ember = Math.min(1, fireScale / 0.1);
+    return Math.pow(1 - d * d, 0.8) * (cfg.intensity + cfg.gusts * gust) * ember;
   }
 
   function tick() {
@@ -190,7 +196,7 @@
 
     // Mean per-row cooling chosen so the tallest tongues reach ~60% of the grid.
     // Squared randomness keeps most cells hot but occasionally drops sharply, carving tongues.
-    const cooling = 1.25 / (rows * cfg.height);
+    const cooling = 1.25 / (rows * Math.max(0.02, cfg.height * fireScale));
     const rough = cfg.roughness;
     const windP = Math.abs(cfg.wind);
     const windDir = Math.sign(cfg.wind);
@@ -207,7 +213,7 @@
     }
 
     // Occasional sparks: a brief hot cell just above the flame that rises and fades.
-    if (!reducedMotion && Math.random() < cfg.sparks) {
+    if (!reducedMotion && Math.random() < cfg.sparks * fireScale) {
       const x = Math.round(cols / 2 + (Math.random() - 0.5) * cols * 0.3);
       for (let y = rows - 1; y > 1; y--) {
         if (heat[y * cols + x] < 0.25) {
@@ -298,6 +304,7 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    updateBurnout();
     if (videoMode || document.hidden) {
       requestAnimationFrame(frame);
       return;
@@ -590,6 +597,90 @@
     storePresets();
     renderPresets();
   });
+
+  /* Burn-out timer ---------------------------------------------------------- */
+  // Wall-clock based: the fire keeps dying while the tab is hidden or the video plays.
+  const TIMER_KEY = "github-fireplace.timer.v1";
+  const RELIGHT_MS = 2000;
+  // ?timerSpeed=60 turns minutes into seconds for previewing.
+  const timerSpeed = Math.max(1, +new URLSearchParams(location.search).get("timerSpeed") || 1);
+  const timerMinutes = document.getElementById("timer-minutes");
+  const timerToggle = document.getElementById("timer-toggle");
+  const timerLeft = document.getElementById("timer-left");
+  const timerBar = document.getElementById("timer-bar");
+  const timerRow = timerToggle.closest(".timer");
+  let burn = null; // { endsAt, duration, from }
+  let relight = null; // { start, from }
+  let timerState = "";
+  try {
+    const m = +JSON.parse(localStorage.getItem(TIMER_KEY) || "{}").minutes;
+    if (m >= 1 && m <= 240) timerMinutes.value = m;
+  } catch { /* ignore corrupt storage */ }
+
+  const clock = (ms) => {
+    const s = Math.ceil(ms / 1000);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+  };
+
+  function renderTimer(state) {
+    if (state !== timerState) {
+      timerState = state;
+      timerRow.dataset.state = state;
+      timerToggle.textContent = { idle: "Start", running: "Cancel", out: "Relight" }[state];
+      timerMinutes.hidden = state !== "idle";
+      timerMinutes.nextElementSibling.hidden = state !== "idle";
+      timerLeft.hidden = state === "idle";
+      if (state === "out") timerLeft.textContent = "Burned out";
+    }
+    if (state === "running") {
+      const left = Math.max(0, burn.endsAt - Date.now()) * timerSpeed;
+      const text = clock(left);
+      if (timerLeft.textContent !== text) timerLeft.textContent = text;
+      timerBar.style.transform = `scaleX(${fireScale})`;
+    }
+  }
+
+  function updateBurnout() {
+    const now = Date.now();
+    if (burn) {
+      fireScale = burn.from * Math.max(0, (burn.endsAt - now) / burn.duration);
+      if (fireScale <= 0) {
+        burn = null;
+        renderTimer("out");
+      } else {
+        renderTimer("running");
+      }
+    } else if (relight) {
+      const p = Math.min(1, (now - relight.start) / RELIGHT_MS);
+      fireScale = relight.from + (1 - relight.from) * (1 - Math.pow(1 - p, 3));
+      if (p >= 1) relight = null;
+    }
+  }
+
+  function startBurnout() {
+    const minutes = Math.min(240, Math.max(1, Math.round(+timerMinutes.value) || 30));
+    timerMinutes.value = minutes;
+    try { localStorage.setItem(TIMER_KEY, JSON.stringify({ minutes })); } catch { /* storage unavailable */ }
+    const duration = (minutes * 60000) / timerSpeed;
+    relight = null;
+    burn = { endsAt: Date.now() + duration, duration, from: fireScale };
+    renderTimer("running");
+  }
+
+  function relightFire() {
+    burn = null;
+    relight = { start: Date.now(), from: fireScale };
+    renderTimer("idle");
+  }
+
+  timerToggle.addEventListener("click", () => (timerState === "idle" ? startBurnout() : relightFire()));
+  timerMinutes.addEventListener("keydown", (e) => {
+    e.stopPropagation(); // keep S/F shortcuts out of the minutes field
+    if (e.key === "Enter") startBurnout();
+    if (e.key === "Escape") timerMinutes.blur();
+  });
+  renderTimer("idle");
 
   /* Free-floating, draggable panel ----------------------------------------- */
   const head = panel.querySelector(".settings-head");

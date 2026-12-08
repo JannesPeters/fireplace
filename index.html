@@ -36,6 +36,15 @@
       <input id="preset-name" type="text" placeholder="Preset name" aria-label="Preset name" maxlength="40" autocomplete="off">
       <button id="preset-save" type="button">Save</button>
     </div>
+    <div class="timer" data-state="idle">
+      <span class="setting-name">Burn-out timer</span>
+      <span class="timer-value">
+        <input id="timer-minutes" type="number" min="1" max="240" step="1" value="30" inputmode="numeric" aria-label="Burn-out timer minutes"><span class="timer-unit">min</span>
+        <output id="timer-left" role="timer" aria-live="off" hidden></output>
+      </span>
+      <button id="timer-toggle" type="button">Start</button>
+      <div class="timer-track" aria-hidden="true"><div id="timer-bar"></div></div>
+    </div>
     <div id="settings-list" class="settings-list"></div>
   </section>
 
