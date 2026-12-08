@@ -33,6 +33,6 @@ The page asks the browser to keep the screen awake (Wake Lock), pauses when the 
 
 ## Fireside video
 
-The video tile plays the included `assets/fireside.mp4` in an infinite, muted loop with the title **LGTM Fireside chat** layered on top. The whole video fits the screen without cropping. It loads only when video mode is first opened; if the browser blocks playback, use the displayed **Play video** button.
+The video tile plays the included `assets/fireside.mp4` in an infinite, muted loop with the title **LGTM Fireside chat** layered on top. The whole video fits the screen without cropping. A cropped copy of the right 40% of the frame sits on top and plays along only every third loop, holding its last frame in between. It is drawn from the same video, so the file downloads once. It loads only when video mode is first opened; if the browser blocks playback, use the displayed **Play video** button.
 
 Switching back or hiding the tab pauses the video. Returning to video mode resumes playback, and flame settings and saved presets stay unchanged. Reloading starts in fireplace mode. The video's motion is unchanged by `prefers-reduced-motion`; it only starts after selecting video mode.
