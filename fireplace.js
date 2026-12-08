@@ -371,13 +371,17 @@
   }
 
   // Looping: two copies of the video take turns. Over the last `loopBlend` seconds of
-  // one pass, the other copy starts from 0 on top and fades in, hiding the jump.
+  // one pass, the other copy starts from 0 and fades in, hiding the jump. The blend
+  // is drawn on a canvas: some browsers composite <video> outside the page, where CSS
+  // opacity on the element isn't applied.
   // The cropped overlay copies the right part of the visible frames onto a canvas,
   // so it stays in sync. It plays along on every third loop (1, 4, 7, …) and holds
   // the last frame it drew in between, blending the same way at the seam.
   const OVERLAY_START = 0.6;
   const OVERLAY_EVERY = 3;
   const overlayCtx = overlay.getContext("2d");
+  const blendCanvas = document.getElementById("fireside-blend");
+  const blendCtx = blendCanvas.getContext("2d");
   const held = document.createElement("canvas");
   const heldCtx = held.getContext("2d");
   let loop = 1;
@@ -404,11 +408,20 @@
     overlayCtx.globalAlpha = 1;
   }
 
-  function setLayers() {
-    videos.forEach((v, i) => {
-      v.style.zIndex = i === active ? 0 : 1;
-      v.style.opacity = i === active ? 1 : 0;
-    });
+  function drawBlend(cur, next, p) {
+    const w = Math.min(video.videoWidth, Math.round(blendCanvas.clientWidth * devicePixelRatio));
+    const h = Math.round((w * video.videoHeight) / video.videoWidth);
+    if (!w || !h) return;
+    if (blendCanvas.width !== w || blendCanvas.height !== h) {
+      blendCanvas.width = w;
+      blendCanvas.height = h;
+    }
+    if (cur.readyState >= 2) blendCtx.drawImage(cur, 0, 0, w, h);
+    if (next && p > 0 && next.readyState >= 2) {
+      blendCtx.globalAlpha = p;
+      blendCtx.drawImage(next, 0, 0, w, h);
+      blendCtx.globalAlpha = 1;
+    }
   }
 
   function finishFade() {
@@ -416,7 +429,6 @@
     old.pause();
     active = 1 - active;
     fading = false;
-    setLayers();
     old.currentTime = 0;
   }
 
@@ -439,15 +451,16 @@
     if (fading) {
       // Follow the incoming copy's clock, so the fade starts when its first frame shows.
       const p = cur.ended ? 1 : Math.min(1, next.currentTime / blend);
-      next.style.opacity = p;
+      drawBlend(cur, next, p);
       const was = overlayActive(loop - 1), now = overlayActive(loop);
       if (was || now) {
         drawOverlay(was ? cur : held);
         if (now) drawOverlay(next, p);
       }
       if (p >= 1) finishFade();
-    } else if (overlayActive(loop)) {
-      drawOverlay(cur);
+    } else {
+      drawBlend(cur);
+      if (overlayActive(loop)) drawOverlay(cur);
     }
     requestAnimationFrame(videoTick);
   }
@@ -471,7 +484,6 @@
     playbackNotice.hidden = true;
     if (!video.hasAttribute("src")) {
       videos.forEach((v) => { v.src = v.dataset.src; v.preload = "auto"; });
-      setLayers();
     }
     videos.forEach((v) => { v.playbackRate = PLAYBACK_RATE; });
     try {

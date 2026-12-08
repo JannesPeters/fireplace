@@ -34,7 +34,7 @@ html, body {
   aspect-ratio: 16 / 9;
   container-type: inline-size;
 }
-/* Two stacked copies crossfade at the loop seam. */
+/* Two copies take turns; #fireside-blend draws the visible, crossfaded frame. */
 .fireside-video {
   position: absolute;
   inset: 0;
@@ -43,6 +43,13 @@ html, body {
   height: 100%;
 }
 /* Covers the right 40% of the video; keep in sync with OVERLAY_START in fireplace.js. */
+.fireside-blend {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
 .fireside-overlay {
   position: absolute;
   z-index: 2;
