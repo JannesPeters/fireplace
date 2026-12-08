@@ -55,6 +55,7 @@
   const playbackNotice = document.querySelector(".playback-notice");
   const playbackStatus = document.getElementById("playback-status");
   const playButton = document.getElementById("video-play");
+  const overlay = document.getElementById("fireside-overlay");
   let videoMode = false;
   const PLAYBACK_RATE = 0.75;
   let playbackAttempt = 0;
@@ -360,10 +361,42 @@
     playbackNotice.hidden = false;
   }
 
+  // The cropped overlay plays along on odd loops (1, 3, …) of the main video and
+  // holds its last frame through even loops. The main video is the clock.
+  let loop = 1;
+  let lastTime = 0;
+  const overlayActive = () => loop % 2 === 1;
+
   function pauseVideo() {
     playbackAttempt++;
     video.pause();
+    overlay.pause();
   }
+
+  function playOverlay() {
+    if (!overlayActive() || video.paused) return;
+    if (!overlay.hasAttribute("src")) overlay.src = overlay.dataset.src;
+    overlay.playbackRate = PLAYBACK_RATE;
+    overlay.play().catch(() => {});
+  }
+
+  video.addEventListener("timeupdate", () => {
+    const t = video.currentTime;
+    if (t + 1 < lastTime) {
+      loop++;
+      if (overlayActive()) {
+        overlay.currentTime = t;
+        playOverlay();
+      } else {
+        overlay.pause();
+      }
+    } else if (overlayActive() && !overlay.paused && Math.abs(overlay.currentTime - t) > 0.15) {
+      overlay.currentTime = t;
+    }
+    lastTime = t;
+  });
+  video.addEventListener("play", playOverlay);
+  video.addEventListener("pause", () => overlay.pause());
 
   async function playVideo() {
     if (!videoMode || document.hidden) return;
