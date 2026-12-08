@@ -1,1 +1,31 @@
 # fireplace
+
+An ambient fireplace rendered as an animated GitHub contribution graph. It's meant to run fullscreen as a background at GitHub events.
+
+The fixed grid of squares uses GitHub's dark-theme contribution greens, and a Doom-fire–style heat simulation drives the colors. The squares never move; only their color changes.
+
+## Run it
+
+It's a static site with no build step and no dependencies. Serve the folder with any static server, for example:
+
+```sh
+python3 -m http.server 4173
+```
+
+Then open http://localhost:4173/. It also works on GitHub Pages.
+
+## Controls
+
+The two tiles in the bottom-right corner of the grid are the controls. They fade away when the mouse is idle.
+
+| Key / control | Action |
+|---|---|
+| `F` or the expand tile | Toggle fullscreen |
+| `S` or the gear tile | Open or close the flame settings |
+| `Esc` or a click outside | Close the settings |
+
+The settings panel can be dragged by its header. Its sliders control the flame (heat, height, width, cooling roughness, wind, turbulence, flicker, sparks), the motion (animation speed and heat smoothing), the glow, and the grid (cell size, gap, corner radius). There's also an optional "Quantize to GitHub levels" mode. Changes apply immediately and are kept in `localStorage`.
+
+**Saved sets:** type a name and press **Save** to store the current settings as a preset. Pick a saved preset from the menu to apply it, or use the trash button to delete it. **Reset to defaults** restores the original look.
+
+The page asks the browser to keep the screen awake (Wake Lock), pauses when the tab is hidden, and respects `prefers-reduced-motion`.
