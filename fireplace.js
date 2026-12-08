@@ -386,6 +386,9 @@
   let ticking = false;
   const overlayActive = (n) => (n - 1) % OVERLAY_EVERY === 0;
   const blendSeconds = () => Math.max(0.05, cfg.loopBlend) * PLAYBACK_RATE; // media time
+  // The file reports a duration ~0.1 s past its last video frame, so the old copy
+  // freezes before `ended`. Finish the fade before that point.
+  const END_MARGIN = 0.2;
 
   function drawOverlay(source, alpha = 1) {
     const w = video.videoWidth, h = video.videoHeight;
@@ -425,16 +428,17 @@
     }
     const dur = cur.duration;
     const blend = blendSeconds();
-    if (!fading && dur && cur.currentTime >= dur - blend) {
+    if (!fading && dur && cur.currentTime >= dur - END_MARGIN - blend) {
       fading = true;
       loop++;
       if (overlay.width) heldCtx.drawImage(overlay, 0, 0);
-      next.currentTime = 0;
+      if (next.currentTime !== 0) next.currentTime = 0;
       next.playbackRate = PLAYBACK_RATE;
       next.play().catch(() => {});
     }
     if (fading) {
-      const p = cur.ended ? 1 : Math.min(1, Math.max(0, (cur.currentTime - (dur - blend)) / blend));
+      // Follow the incoming copy's clock, so the fade starts when its first frame shows.
+      const p = cur.ended ? 1 : Math.min(1, next.currentTime / blend);
       next.style.opacity = p;
       const was = overlayActive(loop - 1), now = overlayActive(loop);
       if (was || now) {
