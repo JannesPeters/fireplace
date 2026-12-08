@@ -55,6 +55,7 @@
   const playbackNotice = document.querySelector(".playback-notice");
   const playbackStatus = document.getElementById("playback-status");
   const playButton = document.getElementById("video-play");
+  const overlay = document.getElementById("fireside-overlay");
   let videoMode = false;
   const PLAYBACK_RATE = 0.75;
   let playbackAttempt = 0;
@@ -359,6 +360,51 @@
     playButton.hidden = !canPlay;
     playbackNotice.hidden = false;
   }
+
+  // The cropped overlay copies the right part of the main video's frames onto a
+  // canvas, so the file downloads once and stays in sync. It follows the video on
+  // every third loop (1, 4, 7, …) and holds the last frame it drew in between.
+  const OVERLAY_START = 0.6;
+  const OVERLAY_EVERY = 3;
+  const overlayCtx = overlay.getContext("2d");
+  let loop = 1;
+  let lastTime = 0;
+  let overlayDrawing = false;
+  const overlayActive = () => (loop - 1) % OVERLAY_EVERY === 0;
+
+  function drawOverlay() {
+    const w = video.videoWidth, h = video.videoHeight;
+    if (!w || video.readyState < 2) return;
+    const sx = Math.round(w * OVERLAY_START);
+    if (overlay.width !== w - sx || overlay.height !== h) {
+      overlay.width = w - sx;
+      overlay.height = h;
+    }
+    overlayCtx.drawImage(video, sx, 0, w - sx, h, 0, 0, w - sx, h);
+  }
+
+  const nextVideoFrame = video.requestVideoFrameCallback
+    ? (cb) => video.requestVideoFrameCallback(cb)
+    : (cb) => requestAnimationFrame(cb);
+
+  function overlayFrame() {
+    if (video.paused || !videoMode) {
+      overlayDrawing = false;
+      return;
+    }
+    const t = video.currentTime;
+    if (t + 1 < lastTime) loop++;
+    lastTime = t;
+    if (overlayActive()) drawOverlay();
+    nextVideoFrame(overlayFrame);
+  }
+
+  video.addEventListener("play", () => {
+    if (overlayDrawing) return;
+    overlayDrawing = true;
+    lastTime = video.currentTime;
+    nextVideoFrame(overlayFrame);
+  });
 
   function pauseVideo() {
     playbackAttempt++;

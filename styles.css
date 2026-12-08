@@ -39,6 +39,14 @@ html, body {
   width: 100%;
   height: 100%;
 }
+/* Covers the right 40% of the video; keep in sync with OVERLAY_START in fireplace.js. */
+.fireside-overlay {
+  position: absolute;
+  top: 0;
+  left: 60%;
+  width: 40%;
+  height: 100%;
+}
 #fireside-title {
   position: absolute;
   left: 37%;
