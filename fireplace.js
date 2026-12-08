@@ -15,6 +15,7 @@
   /* Tunable parameters (settings overlay) --------------------------------- */
   // geometry: true -> changing it rebuilds the grid.
   const PARAMS = [
+    { key: "overlayOpacity", label: "Video overlay opacity", min: 0, max: 1, step: 0.01, def: 1, pct: true },
     { key: "intensity", label: "Heat", min: 0.4, max: 1.6, step: 0.01, def: 0.95 },
     { key: "height", label: "Flame height", min: 0.2, max: 1, step: 0.01, def: 0.72 },
     { key: "width", label: "Flame width", min: 0.08, max: 0.45, step: 0.01, def: 0.27 },
@@ -32,6 +33,7 @@
     { key: "radius", label: "Corner radius", min: 0, max: 0.5, step: 0.01, def: 0.18, pct: true, geometry: true },
     { key: "edgeMargin", label: "Edge margin", min: 0, max: 4, step: 0.05, def: 1, pct: true, geometry: true },
     { key: "quantize", label: "Quantize to GitHub levels", type: "bool", min: 0, max: 1, def: 0 },
+    { key: "loopBlend", label: "Video loop blend", min: 0, max: 1.5, step: 0.05, def: 0.6, unit: " s" },
   ];
   const STORAGE_KEY = "github-fireplace.settings.v3";
   const PRESETS_KEY = "github-fireplace.presets.v1";
@@ -51,11 +53,13 @@
   const ctx = canvas.getContext("2d");
   const fireside = document.getElementById("fireside");
   const video = document.getElementById("fireside-video");
+  const videos = [video, document.getElementById("fireside-video-b")];
   const modeToggle = document.getElementById("mode-toggle");
   const playbackNotice = document.querySelector(".playback-notice");
   const playbackStatus = document.getElementById("playback-status");
   const playButton = document.getElementById("video-play");
   const overlay = document.getElementById("fireside-overlay");
+  overlay.style.opacity = cfg.overlayOpacity;
   let videoMode = false;
   const PLAYBACK_RATE = 0.75;
   let playbackAttempt = 0;
@@ -368,64 +372,129 @@
     playbackNotice.hidden = false;
   }
 
-  // The cropped overlay copies the right part of the main video's frames onto a
-  // canvas, so the file downloads once and stays in sync. It follows the video on
-  // every third loop (1, 4, 7, …) and holds the last frame it drew in between.
+  // Looping: only the first LOOP_END seconds are used, because the file has hard
+  // edits at ~4.07 s and ~8.10 s. Two copies of the video take turns: over the
+  // last `loopBlend` seconds before LOOP_END, the other copy plays from 0 and is
+  // blended in on a canvas, so the restart has no visible jump.
+  // The cropped overlay copies the right part of the visible frames onto a canvas,
+  // so it stays in sync. It plays along on every third loop (1, 4, 7, …) and holds
+  // the last frame it drew in between, blending the same way at the seam.
+  const LOOP_END = 4.0; // media seconds
+  // Finish one frame early so a late animation frame can't overshoot LOOP_END.
+  const FADE_END = LOOP_END - 1 / 30;
   const OVERLAY_START = 0.6;
   const OVERLAY_EVERY = 3;
   const overlayCtx = overlay.getContext("2d");
+  const blendCanvas = document.getElementById("fireside-blend");
+  const blendCtx = blendCanvas.getContext("2d");
+  const held = document.createElement("canvas");
+  const heldCtx = held.getContext("2d");
   let loop = 1;
-  let lastTime = 0;
-  let overlayDrawing = false;
-  const overlayActive = () => (loop - 1) % OVERLAY_EVERY === 0;
+  let active = 0; // index into `videos` of the copy playing the current loop
+  let fading = false;
+  let ticking = false;
+  let fadeDuration = 0;
+  const overlayActive = (n) => (n - 1) % OVERLAY_EVERY === 0;
+  const blendSeconds = () => Math.max(0.05, cfg.loopBlend) * PLAYBACK_RATE; // media time
 
-  function drawOverlay() {
+  function rewindStandby() {
+    const standby = videos[1 - active];
+    if (standby.readyState >= 1 && standby.currentTime !== 0) standby.currentTime = 0;
+  }
+
+  function drawOverlay(source, alpha = 1) {
     const w = video.videoWidth, h = video.videoHeight;
-    if (!w || video.readyState < 2) return;
+    if (!w || source.readyState < 2) return;
     const sx = Math.round(w * OVERLAY_START);
     if (overlay.width !== w - sx || overlay.height !== h) {
-      overlay.width = w - sx;
-      overlay.height = h;
+      overlay.width = held.width = w - sx;
+      overlay.height = held.height = h;
     }
-    overlayCtx.drawImage(video, sx, 0, w - sx, h, 0, 0, w - sx, h);
+    overlayCtx.globalAlpha = alpha;
+    if (source === held) overlayCtx.drawImage(held, 0, 0);
+    else overlayCtx.drawImage(source, sx, 0, w - sx, h, 0, 0, w - sx, h);
+    overlayCtx.globalAlpha = 1;
   }
 
-  const nextVideoFrame = video.requestVideoFrameCallback
-    ? (cb) => video.requestVideoFrameCallback(cb)
-    : (cb) => requestAnimationFrame(cb);
+  function drawBlend(cur, next, p) {
+    const w = Math.min(video.videoWidth, Math.round(blendCanvas.clientWidth * devicePixelRatio));
+    const h = Math.round((w * video.videoHeight) / video.videoWidth);
+    if (!w || !h) return;
+    if (blendCanvas.width !== w || blendCanvas.height !== h) {
+      blendCanvas.width = w;
+      blendCanvas.height = h;
+    }
+    if (cur.readyState >= 2) blendCtx.drawImage(cur, 0, 0, w, h);
+    if (next && p > 0 && next.readyState >= 2) {
+      blendCtx.globalAlpha = p;
+      blendCtx.drawImage(next, 0, 0, w, h);
+      blendCtx.globalAlpha = 1;
+    }
+  }
 
-  function overlayFrame() {
-    if (video.paused || !videoMode) {
-      overlayDrawing = false;
+  function finishFade() {
+    videos[active].pause();
+    active = 1 - active;
+    fading = false;
+    rewindStandby();
+  }
+
+  function videoTick() {
+    const cur = videos[active], next = videos[1 - active];
+    if (!videoMode || cur.paused) {
+      ticking = false;
       return;
     }
-    const t = video.currentTime;
-    if (t + 1 < lastTime) loop++;
-    lastTime = t;
-    if (overlayActive()) drawOverlay();
-    nextVideoFrame(overlayFrame);
+    const blend = blendSeconds();
+    if (!fading && cur.currentTime >= FADE_END - blend && !next.seeking && next.readyState >= 2) {
+      fading = true;
+      loop++;
+      fadeDuration = Math.max(0.01, FADE_END - cur.currentTime);
+      if (overlay.width) heldCtx.drawImage(overlay, 0, 0);
+      next.playbackRate = PLAYBACK_RATE;
+      next.play().catch(() => {});
+    }
+    if (fading) {
+      // Follow the incoming copy's clock, so the fade starts when its first frame shows.
+      const p = Math.min(1, next.currentTime / fadeDuration);
+      drawBlend(cur, next, p);
+      const was = overlayActive(loop - 1), now = overlayActive(loop);
+      if (was || now) {
+        drawOverlay(was ? cur : held);
+        if (now) drawOverlay(next, p);
+      }
+      if (p >= 1 || cur.currentTime >= FADE_END) finishFade();
+    } else {
+      drawBlend(cur);
+      if (overlayActive(loop)) drawOverlay(cur);
+    }
+    requestAnimationFrame(videoTick);
   }
 
-  video.addEventListener("play", () => {
-    if (overlayDrawing) return;
-    overlayDrawing = true;
-    lastTime = video.currentTime;
-    nextVideoFrame(overlayFrame);
-  });
+  function startTicking() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(videoTick);
+  }
+  video.addEventListener("play", startTicking);
+  videos[1].addEventListener("play", startTicking);
 
   function pauseVideo() {
     playbackAttempt++;
-    video.pause();
+    videos.forEach((v) => v.pause());
   }
 
   async function playVideo() {
     if (!videoMode || document.hidden) return;
     const attempt = ++playbackAttempt;
     playbackNotice.hidden = true;
-    if (!video.hasAttribute("src")) video.src = video.dataset.src;
-    video.playbackRate = PLAYBACK_RATE;
+    if (!video.hasAttribute("src")) {
+      videos.forEach((v) => { v.src = v.dataset.src; v.preload = "auto"; });
+    }
+    videos.forEach((v) => { v.playbackRate = PLAYBACK_RATE; });
     try {
-      await video.play();
+      await videos[active].play();
+      if (fading) videos[1 - active].play().catch(() => {});
       if (attempt === playbackAttempt) playbackNotice.hidden = true;
     } catch (error) {
       if (attempt !== playbackAttempt) return;
@@ -456,13 +525,15 @@
   });
   playButton.addEventListener("click", playVideo);
   // Loading a source resets playbackRate, so reapply it whenever playback (re)starts.
-  ["loadedmetadata", "play"].forEach((type) => video.addEventListener(type, () => {
-    video.playbackRate = PLAYBACK_RATE;
-  }));
-  video.addEventListener("error", () => {
-    showPlaybackNotice("The video could not load. Check your connection and reload the page.");
-    console.error("Fireside video media error:", video.error);
-  });
+  for (const v of videos) {
+    ["loadedmetadata", "play"].forEach((type) => v.addEventListener(type, () => {
+      v.playbackRate = PLAYBACK_RATE;
+    }));
+    v.addEventListener("error", () => {
+      showPlaybackNotice("The video could not load. Check your connection and reload the page.");
+      console.error("Fireside video media error:", v.error);
+    });
+  }
 
   /* Controls --------------------------------------------------------------- */
   const btn = document.getElementById("fullscreen");
@@ -532,6 +603,7 @@
       cfg[p.key] = typeof v === "number" ? Math.min(p.max, Math.max(p.min, v)) : p.def;
     }
     syncInputs();
+    overlay.style.opacity = cfg.overlayOpacity;
     saveCfg();
     rebuild();
   }
@@ -546,6 +618,8 @@
       geoTimer = setTimeout(rebuild, 30);
     } else if (p.key === "glow") {
       buildGlow();
+    } else if (p.key === "overlayOpacity") {
+      overlay.style.opacity = cfg.overlayOpacity;
     }
     if (p.key === "quantize") for (let i = 0; i < disp.length; i++) { level[i] = quantize(disp[i]); fade[i] = 1; }
     clearTimeout(saveTimer);

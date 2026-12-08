@@ -34,14 +34,25 @@ html, body {
   aspect-ratio: 16 / 9;
   container-type: inline-size;
 }
-#fireside-video {
+/* Two copies take turns; #fireside-blend draws the visible, crossfaded frame. */
+.fireside-video {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
 }
 /* Covers the right 40% of the video; keep in sync with OVERLAY_START in fireplace.js. */
+.fireside-blend {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
 .fireside-overlay {
   position: absolute;
+  z-index: 2;
   top: 0;
   left: 60%;
   width: 40%;
@@ -49,6 +60,7 @@ html, body {
 }
 #fireside-title {
   position: absolute;
+  z-index: 3;
   left: 37%;
   top: 34%;
   transform: translate(-50%, -50%);
