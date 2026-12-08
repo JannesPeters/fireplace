@@ -15,6 +15,7 @@
   /* Tunable parameters (settings overlay) --------------------------------- */
   // geometry: true -> changing it rebuilds the grid.
   const PARAMS = [
+    { key: "overlayOpacity", label: "Video overlay opacity", min: 0, max: 1, step: 0.01, def: 1, pct: true },
     { key: "intensity", label: "Heat", min: 0.4, max: 1.6, step: 0.01, def: 0.95 },
     { key: "height", label: "Flame height", min: 0.2, max: 1, step: 0.01, def: 0.72 },
     { key: "width", label: "Flame width", min: 0.08, max: 0.45, step: 0.01, def: 0.27 },
@@ -58,6 +59,7 @@
   const playbackStatus = document.getElementById("playback-status");
   const playButton = document.getElementById("video-play");
   const overlay = document.getElementById("fireside-overlay");
+  overlay.style.opacity = cfg.overlayOpacity;
   let videoMode = false;
   const PLAYBACK_RATE = 0.75;
   let playbackAttempt = 0;
@@ -370,13 +372,16 @@
     playbackNotice.hidden = false;
   }
 
-  // Looping: two copies of the video take turns. Over the last `loopBlend` seconds of
-  // one pass, the other copy starts from 0 and fades in, hiding the jump. The blend
-  // is drawn on a canvas: some browsers composite <video> outside the page, where CSS
-  // opacity on the element isn't applied.
+  // Looping: only the first LOOP_END seconds are used, because the file has hard
+  // edits at ~4.07 s and ~8.10 s. Two copies of the video take turns: over the
+  // last `loopBlend` seconds before LOOP_END, the other copy plays from 0 and is
+  // blended in on a canvas, so the restart has no visible jump.
   // The cropped overlay copies the right part of the visible frames onto a canvas,
   // so it stays in sync. It plays along on every third loop (1, 4, 7, …) and holds
   // the last frame it drew in between, blending the same way at the seam.
+  const LOOP_END = 4.0; // media seconds
+  // Finish one frame early so a late animation frame can't overshoot LOOP_END.
+  const FADE_END = LOOP_END - 1 / 30;
   const OVERLAY_START = 0.6;
   const OVERLAY_EVERY = 3;
   const overlayCtx = overlay.getContext("2d");
@@ -388,11 +393,14 @@
   let active = 0; // index into `videos` of the copy playing the current loop
   let fading = false;
   let ticking = false;
+  let fadeDuration = 0;
   const overlayActive = (n) => (n - 1) % OVERLAY_EVERY === 0;
   const blendSeconds = () => Math.max(0.05, cfg.loopBlend) * PLAYBACK_RATE; // media time
-  // The file reports a duration ~0.1 s past its last video frame, so the old copy
-  // freezes before `ended`. Finish the fade before that point.
-  const END_MARGIN = 0.2;
+
+  function rewindStandby() {
+    const standby = videos[1 - active];
+    if (standby.readyState >= 1 && standby.currentTime !== 0) standby.currentTime = 0;
+  }
 
   function drawOverlay(source, alpha = 1) {
     const w = video.videoWidth, h = video.videoHeight;
@@ -425,39 +433,37 @@
   }
 
   function finishFade() {
-    const old = videos[active];
-    old.pause();
+    videos[active].pause();
     active = 1 - active;
     fading = false;
-    old.currentTime = 0;
+    rewindStandby();
   }
 
   function videoTick() {
     const cur = videos[active], next = videos[1 - active];
-    if (!videoMode || (cur.paused && !(fading && cur.ended))) {
+    if (!videoMode || cur.paused) {
       ticking = false;
       return;
     }
-    const dur = cur.duration;
     const blend = blendSeconds();
-    if (!fading && dur && cur.currentTime >= dur - END_MARGIN - blend) {
+    if (!fading && cur.currentTime >= FADE_END - blend && !next.seeking && next.readyState >= 2) {
       fading = true;
       loop++;
+      fadeDuration = Math.max(0.01, FADE_END - cur.currentTime);
       if (overlay.width) heldCtx.drawImage(overlay, 0, 0);
-      if (next.currentTime !== 0) next.currentTime = 0;
       next.playbackRate = PLAYBACK_RATE;
       next.play().catch(() => {});
     }
     if (fading) {
       // Follow the incoming copy's clock, so the fade starts when its first frame shows.
-      const p = cur.ended ? 1 : Math.min(1, next.currentTime / blend);
+      const p = Math.min(1, next.currentTime / fadeDuration);
       drawBlend(cur, next, p);
       const was = overlayActive(loop - 1), now = overlayActive(loop);
       if (was || now) {
         drawOverlay(was ? cur : held);
         if (now) drawOverlay(next, p);
       }
-      if (p >= 1) finishFade();
+      if (p >= 1 || cur.currentTime >= FADE_END) finishFade();
     } else {
       drawBlend(cur);
       if (overlayActive(loop)) drawOverlay(cur);
@@ -597,6 +603,7 @@
       cfg[p.key] = typeof v === "number" ? Math.min(p.max, Math.max(p.min, v)) : p.def;
     }
     syncInputs();
+    overlay.style.opacity = cfg.overlayOpacity;
     saveCfg();
     rebuild();
   }
@@ -611,6 +618,8 @@
       geoTimer = setTimeout(rebuild, 30);
     } else if (p.key === "glow") {
       buildGlow();
+    } else if (p.key === "overlayOpacity") {
+      overlay.style.opacity = cfg.overlayOpacity;
     }
     if (p.key === "quantize") for (let i = 0; i < disp.length; i++) { level[i] = quantize(disp[i]); fade[i] = 1; }
     clearTimeout(saveTimer);
