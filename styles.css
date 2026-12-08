@@ -15,8 +15,97 @@ html, body {
   display: block;
 }
 
+#fire[hidden], .fireside[hidden], .playback-notice[hidden], #video-play[hidden] { display: none; }
+.fireside {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: #0d1117;
+  color: #f0f6fc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+}
+/* Stage matches the video's displayed box, so the title is placed relative to the video. */
+.fireside-stage {
+  --ar: calc(16 / 9);
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 100vh * var(--ar));
+  aspect-ratio: 16 / 9;
+  container-type: inline-size;
+}
+#fireside-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#fireside-title {
+  position: absolute;
+  left: 37%;
+  top: 34%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 0.5em 0.8em;
+  font-family: "Mona Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+  font-size: clamp(22px, 5cqi, 72px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-align: center;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 4px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+#fireside-title::before {
+  content: "";
+  position: absolute;
+  inset: -10% -6%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(13, 17, 23, 0.55), transparent);
+  filter: blur(12px);
+}
+#fireside-title::after {
+  content: "";
+  display: block;
+  width: 2.2em;
+  height: 0.09em;
+  margin: 0.35em auto 0;
+  border-radius: 1px;
+  background: #3fb950;
+  box-shadow: 0 0 12px rgba(63, 185, 80, 0.6);
+}
+#fireside-title .lgtm { color: #7ee787; }
+.playback-notice {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, calc(100% - 32px));
+  padding: 12px;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  background: rgba(13, 17, 23, 0.94);
+  text-align: center;
+  font-size: 14px;
+}
+.playback-notice p { margin: 0; }
+#video-play {
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1px solid #3fb950;
+  border-radius: 6px;
+  background: #238636;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+#video-play:focus-visible { outline: 2px solid #1f6feb; outline-offset: 2px; }
+
 .control {
   position: fixed;
+  z-index: 2;
   display: grid;
   place-items: center;
   padding: 0;
@@ -32,7 +121,7 @@ html, body {
   fill: currentColor;
   transition: opacity 0.6s;
 }
-.control:hover, .control:focus-visible, .control[aria-expanded="true"] {
+.control:hover, .control:focus-visible, .control[aria-expanded="true"], .control[aria-pressed="true"] {
   background: #2ea043;
   color: #0d1117;
 }
