@@ -49,6 +49,15 @@
 
   const canvas = document.getElementById("fire");
   const ctx = canvas.getContext("2d");
+  const fireside = document.getElementById("fireside");
+  const video = document.getElementById("fireside-video");
+  const modeToggle = document.getElementById("mode-toggle");
+  const playbackNotice = document.querySelector(".playback-notice");
+  const playbackStatus = document.getElementById("playback-status");
+  const playButton = document.getElementById("video-play");
+  let videoMode = false;
+  const PLAYBACK_RATE = 0.75;
+  let playbackAttempt = 0;
 
   let dpr, pitch, cell, cols, rows, ox, oy;
   let heat, prevHeat, disp, covered, level, prevLevel, fade, sprites, glow, bg, glowSize;
@@ -114,7 +123,7 @@
     }
   }
 
-  // The settings and fullscreen controls each cover an N×N block of grid cells at the
+  // The controls each cover an N×N block of grid cells at the
   // bottom-right, with N the smallest block reaching a comfortable hit size.
   const CONTROL_MIN = 32; // CSS px
   const CONTROL_MAX = 56; // CSS px
@@ -124,7 +133,7 @@
     const endCol = Math.min(cols, Math.floor((canvas.width - ox + gap) / pitch));
     const endRow = Math.min(rows, Math.floor((canvas.height - oy + gap) / pitch));
     let n = 1;
-    while (n * cssPitch - gap / dpr < CONTROL_MIN && n < 6 && 2 * (n + 1) <= endCol && n < endRow) n++;
+    while (n * cssPitch - gap / dpr < CONTROL_MIN && n < 6 && 3 * (n + 1) <= endCol && n < endRow) n++;
     const block = n * cssPitch - gap / dpr;
     const size = Math.min(block, CONTROL_MAX);
     // Use fully visible cells so zero-margin cropping never clips the controls.
@@ -132,8 +141,8 @@
     const gridRight = (ox + endCol * pitch - gap) / dpr;
     const gridBottom = (oy + endRow * pitch - gap) / dpr;
     covered = new Uint8Array(cols * rows);
-    for (let y = endRow - n; y < endRow; y++) for (let x = endCol - 2 * n; x < endCol; x++) covered[y * cols + x] = 1;
-    [["fullscreen", 0], ["settings-toggle", 1]].forEach(([id, k]) => {
+    for (let y = endRow - n; y < endRow; y++) for (let x = endCol - 3 * n; x < endCol; x++) covered[y * cols + x] = 1;
+    [["fullscreen", 0], ["settings-toggle", 1], ["mode-toggle", 2]].forEach(([id, k]) => {
       const el = document.getElementById(id);
       Object.assign(el.style, {
         left: `${gridRight - size - k * (size + g)}px`,
@@ -288,6 +297,10 @@
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (videoMode || document.hidden) {
+      requestAnimationFrame(frame);
+      return;
+    }
 
     acc += dt;
     let steps = 0;
@@ -331,11 +344,71 @@
 
   // rAF pauses in hidden tabs; reset the clock so the simulation doesn't jump on return.
   document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseVideo();
+    else if (videoMode) playVideo();
     if (!document.hidden) {
       last = performance.now();
       acc = 0;
       requestWakeLock();
     }
+  });
+
+  /* Fireside video --------------------------------------------------------- */
+  function showPlaybackNotice(message, canPlay = false) {
+    playbackStatus.textContent = message;
+    playButton.hidden = !canPlay;
+    playbackNotice.hidden = false;
+  }
+
+  function pauseVideo() {
+    playbackAttempt++;
+    video.pause();
+  }
+
+  async function playVideo() {
+    if (!videoMode || document.hidden) return;
+    const attempt = ++playbackAttempt;
+    playbackNotice.hidden = true;
+    if (!video.hasAttribute("src")) video.src = video.dataset.src;
+    video.playbackRate = PLAYBACK_RATE;
+    try {
+      await video.play();
+      if (attempt === playbackAttempt) playbackNotice.hidden = true;
+    } catch (error) {
+      if (attempt !== playbackAttempt) return;
+      if (error.name === "NotAllowedError") {
+        showPlaybackNotice("Playback is paused by your browser.", true);
+      } else {
+        showPlaybackNotice("The video could not play. Try reloading the page.");
+        console.error("Fireside video playback failed:", error);
+      }
+    }
+  }
+
+  modeToggle.addEventListener("click", () => {
+    videoMode = !videoMode;
+    fireside.hidden = !videoMode;
+    canvas.hidden = videoMode;
+    modeToggle.setAttribute("aria-pressed", String(videoMode));
+    modeToggle.title = videoMode ? "Return to fireplace" : "Fireside video mode";
+    last = performance.now();
+    acc = 0;
+    if (videoMode) {
+      setSettings(false);
+      playVideo();
+    } else {
+      pauseVideo();
+    }
+    wake();
+  });
+  playButton.addEventListener("click", playVideo);
+  // Loading a source resets playbackRate, so reapply it whenever playback (re)starts.
+  ["loadedmetadata", "play"].forEach((type) => video.addEventListener(type, () => {
+    video.playbackRate = PLAYBACK_RATE;
+  }));
+  video.addEventListener("error", () => {
+    showPlaybackNotice("The video could not load. Check your connection and reload the page.");
+    console.error("Fireside video media error:", video.error);
   });
 
   /* Controls --------------------------------------------------------------- */
