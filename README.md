@@ -29,6 +29,8 @@ The settings panel can be dragged by its header. Its sliders control the flame (
 
 **Saved sets:** type a name and press **Save** to store the current settings as a preset. Pick a saved preset from the menu to apply it, or use the trash button to delete it. **Reset to defaults** restores the original look.
 
+**Burn-out timer:** set a duration in minutes (default 30) and press **Start** to let the fire die out. Flame height and width shrink linearly to zero over that time, without changing your saved settings or presets. The countdown follows the wall clock, so it keeps running while the tab is hidden or video mode is on. **Cancel** stops the timer, and **Relight** brings the fire back after it burns out. Both restore the fire over about two seconds. Only the chosen duration is remembered; reloading ends a running timer.
+
 The page asks the browser to keep the screen awake (Wake Lock), pauses when the tab is hidden, and respects `prefers-reduced-motion`.
 
 ## Fireside video

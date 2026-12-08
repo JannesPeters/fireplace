@@ -256,3 +256,33 @@ body.settings-open { cursor: auto; }
   cursor: pointer;
 }
 .setting-bool input { appearance: auto; -webkit-appearance: checkbox; width: 13px; height: 13px; margin: 0; accent-color: #2ea043; }
+
+.timer {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  column-gap: 6px;
+  padding: 6px 0;
+  border-bottom: 1px solid #21262d;
+  margin-bottom: 2px;
+}
+.timer-value { display: flex; align-items: center; gap: 4px; color: #8b949e; font-size: 11px; }
+.timer-value [hidden] { display: none; }
+#timer-minutes, #timer-toggle {
+  height: 22px;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #0d1117;
+  color: #c9d1d9;
+  font: inherit;
+  font-size: 11px;
+}
+#timer-minutes { width: 40px; padding: 0 4px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+#timer-minutes::-webkit-inner-spin-button, #timer-minutes::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#timer-minutes:focus-visible { outline: 2px solid #1f6feb; outline-offset: -1px; }
+#timer-left { color: #c9d1d9; font-variant-numeric: tabular-nums; }
+#timer-toggle { min-width: 52px; padding: 0 8px; background: #21262d; cursor: pointer; }
+#timer-toggle:hover { border-color: #8b949e; color: #f0f6fc; }
+.timer-track { grid-column: 1 / -1; height: 2px; margin-top: 5px; border-radius: 1px; background: #21262d; overflow: hidden; }
+.timer:not([data-state="running"]) .timer-track { display: none; }
+#timer-bar { height: 100%; background: #2ea043; transform-origin: left; transform: scaleX(1); }
